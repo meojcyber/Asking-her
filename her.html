@@ -395,6 +395,27 @@
     timings[currentStep] = (timings[currentStep] || 0) + secs;
   }
 
+  // ── Entry alert (fires once when she opens the page) ─────
+  async function notifyEntry() {
+    const data = {
+      access_key: "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
+      subject:    "👀 She just opened the page!",
+      from_name:  "Proposal Page Alert",
+      event:      "page_opened",
+      opened_at:  new Date().toLocaleString(),
+    };
+
+    try {
+      await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(data),
+      });
+    } catch (err) {
+      console.warn("entry notify failed:", err);
+    }
+  }
+
   const steps = [
 
     { label: "1. Hola ig",
@@ -416,7 +437,7 @@
       html: `<div class="text">Er aita bola weird but ykr that ily . And ye jani am super duper pathetic .</div>` },
 
     { label: "7. voice record",
-      html: `<div class="text">I tried to tell these same stuffs in voice record but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
+      html: `<div class="text">I tried to tell these same stuffs in voice record by a video record (without my face obv ) but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
              <div class="italic-bracket">(That's exactly why there is sooo many deleted messages in tktk though I said some where reels cuz some deleted ones where also reels )</div>` },
 
     { label: "8. since class 2",
@@ -813,8 +834,8 @@
 
     const data = {
       access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
-      subject:        "💌 Answers from the proposal page",
-      from_name:      "Proposal Page",
+      subject:        "💌 Final Answers + Timings from the proposal page",
+      from_name:      "Proposal Page Answers",
       reject_reason:  document.getElementById("rejectReason").value,
       hold_hand:      document.getElementById("holdHand").value,
       o_levels:       document.getElementById("oLevels").value,
@@ -839,6 +860,8 @@
     }
   }
 
+  // Fire the entry alert once, then render page 0
+  notifyEntry();
   renderStep(0);
 })();
 </script>
