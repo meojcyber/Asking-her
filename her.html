@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>something i wanted to ask u</title>
+<style>
+  :root {
+    --bg: #000;
+    --text: #fff;
+    --muted: #8a8a8a;
+    --dim: #555;
+    --blue: #4a9eff;
+    --red: #ff3b3b;
+    --border: rgba(255,255,255,0.14);
+    --card: rgba(255,255,255,0.04);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    transition: background 0.45s ease;
+  }
+
+  body.red-theme { background: #1a0000; }
+
+  .stage {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 2rem 1.5rem 8rem;
+  }
+
+  .step {
+    width: min(640px, 100%);
+    display: none;
+  }
+
+  .step.active {
+    display: block;
+    animation: fadeIn 0.45s ease both;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .text,
+  .tiny,
+  .italic-bracket,
+  .final-main,
+  .final-italic,
+  .waste-link,
+  .field-error {
+    display: block;
+    width: 100%;
+  }
+
+  .text {
+    font-size: clamp(1.05rem, 2.6vw, 1.25rem);
+    line-height: 1.7;
+    margin-bottom: 1rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .code {
+    font-family: "Courier New", monospace;
+    font-size: 0.82em;
+    background: rgba(255,255,255,0.08);
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    color: #aaa;
+  }
+
+  .italic-bracket {
+    font-style: italic;
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin-top: 0.4rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  .tiny {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .field-error {
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+    color: #ff8fab;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    min-height: 1.1em;
+  }
+  .field-error.show { opacity: 1; }
+
+  .blue-btn {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--blue);
+    color: #fff;
+    border: none;
+    padding: 0.7rem 1.4rem;
+    border-radius: 999px;
+    font-size: 0.98rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 22px rgba(74,158,255,0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    font-family: inherit;
+    z-index: 50;
+  }
+  .blue-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(74,158,255,0.5);
+  }
+  .blue-btn:active { transform: scale(0.97); }
+  .blue-btn.hidden { display: none; }
+
+  .reveal {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.5s ease,
+                margin-top 0.4s ease;
+  }
+  .reveal.show {
+    max-height: 2000px;
+    opacity: 1;
+    margin-top: 1.25rem;
+  }
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-top: 1.25rem;
+  }
+
+  .option-btn {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+    font-size: 1rem;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    font-family: inherit;
+  }
+  .option-btn:hover:not(:disabled) {
+    border-color: var(--blue);
+    background: rgba(74,158,255,0.09);
+    transform: translateX(5px);
+  }
+  .option-btn:disabled { cursor: not-allowed; opacity: 0.85; }
+
+  .option-btn.selected {
+    border-color: var(--blue);
+    background: rgba(74,158,255,0.16);
+    box-shadow: 0 0 0 2px rgba(74,158,255,0.18);
+  }
+
+  .option-btn .tiny { display: block; margin-top: 0.25rem; }
+
+  .option-btn.danger {
+    border-color: var(--red);
+    background: rgba(255,59,59,0.12);
+    color: #ff9a9a;
+  }
+
+  .y-reject-btn {
+    width: 100%;
+    background: transparent;
+    border: 2px solid var(--blue);
+    color: var(--text);
+    padding: 1.35rem 1rem;
+    border-radius: 14px;
+    font-size: clamp(1.3rem, 4vw, 1.7rem);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    font-family: inherit;
+    text-align: center;
+  }
+  .y-reject-btn:hover:not(:disabled) {
+    background: rgba(74,158,255,0.1);
+    transform: scale(1.02);
+  }
+  .y-reject-btn:disabled {
+    cursor: default;
+    opacity: 0.45;
+    transform: none;
+    background: transparent;
+  }
+
+  .y-reject-sub {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+  }
+
+  .red-title {
+    color: var(--red);
+    font-weight: 700;
+    text-align: center;
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+    margin: 0.5rem 0;
+    animation: redPulse 1.2s ease-in-out infinite;
+  }
+  @keyframes redPulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.55; }
+  }
+  .red-title.hidden { display: none; }
+
+  .srsly-anim {
+    color: var(--red);
+    font-size: clamp(2rem, 8vw, 2.8rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-align: center;
+    margin-top: 1.25rem;
+    animation: srslyPop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .srsly-anim.hidden { display: none; }
+  @keyframes srslyPop {
+    0%   { transform: scale(0) rotate(-15deg); opacity: 0; }
+    60%  { transform: scale(1.25) rotate(6deg); }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+  }
+
+  .typing-field {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+    color: var(--text);
+    font-size: 1rem;
+    font-family: inherit;
+    resize: vertical;
+    min-height: 95px;
+    line-height: 1.5;
+    margin-top: 1rem;
+    transition: border-color 0.2s;
+    display: block;
+  }
+  .typing-field:focus {
+    outline: none;
+    border-color: var(--blue);
+    background: rgba(255,255,255,0.06);
+  }
+  .typing-field::placeholder { color: var(--dim); }
+
+  .enter-btn {
+    background: var(--blue);
+    color: #fff;
+    border: none;
+    padding: 0.7rem 1.5rem;
+    border-radius: 999px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    margin-top: 1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 6px 22px rgba(74,158,255,0.3);
+    display: inline-block;
+  }
+  .enter-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(74,158,255,0.45);
+  }
+
+  .final-main {
+    font-size: 1rem;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    margin-bottom: 1.5rem;
+  }
+  .final-italic {
+    font-style: italic;
+    color: var(--muted);
+    font-size: 0.86rem;
+    line-height: 1.7;
+    margin-bottom: 0.75rem;
+    white-space: pre-wrap;
+  }
+
+  .waste-link {
+    margin-top: 2rem;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+  .waste-link:hover { color: var(--text); }
+
+  .crush-img {
+    display: block;
+    width: 100%;
+    max-width: 250px;
+    margin: 1rem auto;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    background: rgba(255,255,255,0.04);
+  }
+
+  .img-fallback {
+    display: block;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-decoration: underline;
+    margin: 0.5rem 0 1rem;
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 520px) {
+    .blue-btn {
+      bottom: 1.25rem;
+      right: 1.25rem;
+      padding: 0.6rem 1.1rem;
+      font-size: 0.92rem;
+    }
+    .stage { padding-bottom: 6.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<main class="stage" id="stage"></main>
+
+<button class="blue-btn" id="nextBtn" type="button">ok →</button>
+
+<form id="answerForm" style="display:none">
+  <input type="hidden" id="rejectReason" name="reject_reason" />
+  <input type="hidden" id="holdHand"     name="hold_hand" />
+  <input type="hidden" id="oLevels"      name="o_levels" />
+  <input type="hidden" id="improve"      name="improve" />
+  <input type="hidden" id="stillSame"    name="still_same" />
+  <input type="hidden" id="nairaKnow"    name="naira_knows" />
+  <input type="hidden" id="anythingSay"  name="anything_to_say" />
+</form>
+
+<script>
+(function () {
+  "use strict";
+
+  const stage   = document.getElementById("stage");
+  const nextBtn = document.getElementById("nextBtn");
+  let currentStep = 0;
+
+  // ── Per-page timer ───────────────────────────────────────
+  const timings = {};
+  let stepStart = Date.now();
+
+  function startTimer() {
+    stepStart = Date.now();
+  }
+
+  function stopTimer() {
+    const secs = Math.max(0, Math.round((Date.now() - stepStart) / 1000));
+    timings[currentStep] = (timings[currentStep] || 0) + secs;
+  }
+
+  const steps = [
+
+    { label: "1. Hola ig",
+      html: `<div class="text">Hola ig</div>` },
+
+    { label: "2. idk aita ki",
+      html: `<div class="text">Idk aita ki but if u free rn then u can go on cuz this shit is embarrassingly long and idk .</div>` },
+
+    { label: "3. aishob jinish",
+      html: `<div class="text">So aishob jinish technically Ami tomake ask Korte chaisilam irl. But it's kinda complicated ykyk.</div>` },
+
+    { label: "4. sorry wasting",
+      html: `<div class="text">Sorry wasting your free time before new year but yeah...</div>` },
+
+    { label: "5. 1.2 years",
+      html: `<div class="text">I made this thing to simply ask you them cuz yk asking them to u in tktk is gonna take at least 1.2 years <span class="code">(I calculated based on your replying rate)</span></div>` },
+
+    { label: "6. ily pathetic",
+      html: `<div class="text">Er aita bola weird but ykr that ily . And ye jani am super duper pathetic .</div>` },
+
+    { label: "7. voice record",
+      html: `<div class="text">I tried to tell these same stuffs in voice record but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
+             <div class="italic-bracket">(That's exactly why there is sooo many deleted messages in tktk though I said some where reels cuz some deleted ones where also reels )</div>` },
+
+    { label: "8. since class 2",
+      html: `<div class="text">So basically idk if yk this I like u since class 2 . Especially after I sat with u according to sit planning .</div>
+             <div class="text">That's prolly the time I think I started liking you for your your tiNy bEhavIoRs (ik very weird reason to like someone but yk am built different)</div>` },
+
+    { label: "9. lunatic",
+      html: `<div class="text">Jani oi shomoy ekta lunatic chilam , ekhono asi and that's exactly why i m still talking with you 🫵</div>` },
+
+    { label: "10. apologize intro",
+      html: `<div class="text">Btw I wanted to apologize abt some things tho . Idk if u ever thought abt those but I'mma say to keep myself at peace 😁.</div>` },
+
+    { label: "11. hit u",
+      html: `<div class="text">1. I hit u from class 2.5 till 7.1 ig(I thought it would be better if I keep it accurate enough ) . Also annoyed you by taking stuffs .</div>
+             <div class="text">Reason: I just wanted your attention 😭🙏</div>
+             <div class="italic-bracket">(Maf kore diyen mam cuz sometimes I really did hit hard )</div>` },
+
+    { label: "12. aurora",
+      html: `<div class="text">2. Checked my messenger chats few days ago and saw some things I hope didn't get messed up .like your sister Aurora or orora idk I forgot. I used to ask where she is and I'll catch her talk with her and stuff . Idk Tumi kmne dekhso but Ami dekhar Por I felt like a fking pdf file .</div>
+             <div class="text">Reason: wanted to start or continue a conversation badly 🥺</div>
+             <div class="tiny">And rest better not be mentioned but forgive me for all</div>` },
+
+    {
+      label: "13. reject reason",
+      html: `<div class="text">Idk how to say it formally so imma just ask it directly.</div>
+
+             <div class="reveal" id="reveal1">
+               <button type="button" class="y-reject-btn" id="yRejectMeBtn">
+                 Y U REJECT ME
+                 <span class="y-reject-sub">click to continue</span>
+               </button>
+             </div>
+
+             <div class="reveal" id="reveal2">
+               <div class="text" style="margin-bottom: 0.5rem;">Yk how pathetic I m but ngl I genuinely wanna know it and improve meself</div>
+               <div class="red-title hidden" id="redTitle">choose another button</div>
+               <div class="options" id="rejectOptions">
+                 <button type="button" class="option-btn" data-value="I don't like u">
+                   I don't like u <span class="tiny">(imma bet 200tk u gonna choose this )</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="I like someone else">
+                   I like someone else <span class="tiny">(ig u won't chose it cuz u said u don't like anyone)</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="You ugly">
+                   You ugly <span class="tiny">( ik that but thats holy rude. ALLAH TOMAR BICHAR KRBE)</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="Jani na" data-janina="true">
+                   Jani na <span class="tiny">(don't click this one pls am tired if getting ignored by u in this similar way)</span>
+                 </button>
+               </div>
+             </div>`,
+      init: (el, goNext) => {
+        nextBtn.onclick = () => {
+          el.querySelector("#reveal1").classList.add("show");
+          nextBtn.classList.add("hidden");
+        };
+
+        const yBtn = el.querySelector("#yRejectMeBtn");
+        yBtn.onclick = () => {
+          el.querySelector("#reveal2").classList.add("show");
+          yBtn.disabled = true;
+        };
+
+        el.querySelectorAll("#rejectOptions .option-btn").forEach((btn) => {
+          btn.onclick = () => {
+            if (btn.dataset.janina === "true") {
+              if (btn.dataset.triggered === "true") return;
+              btn.dataset.triggered = "true";
+              btn.textContent = "did I just say don't click";
+              btn.classList.add("danger");
+              btn.disabled = true;
+              el.querySelector("#redTitle").classList.remove("hidden");
+              document.body.classList.add("red-theme");
+              return;
+            }
+            document.getElementById("rejectReason").value = btn.dataset.value;
+            goNext();
+          };
+        });
+      },
+    },
+
+    {
+      label: "14. hold hand",
+      html: `<div class="text">okay okay , so is there or will there be any way I can I errr um hold ya hand ? (not wanna disgust u but just saying what I wanna say )</div>
+             <textarea class="typing-field" id="holdHandInput" placeholder="say smth eg shut up"></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="holdHandEnter">enter</button>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#holdHandInput");
+        const err = el.querySelector("[data-error]");
+
+        el.querySelector("#holdHandEnter").onclick = () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("holdHand").value = val;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "15. o levels",
+      html: `<div class="text" style="font-weight: 600; margin-bottom: 0.5rem;">Btw when u giving o lvls?</div>
+             <div class="options" id="olevelOptions">
+               <button type="button" class="option-btn" data-value="2027 may one sitting">2027 may one sitting</button>
+               <button type="button" class="option-btn" data-value="2027 may and October two sitting" data-expand="true">2027 may and October two sitting</button>
+               <button type="button" class="option-btn" data-value="2027 October and may 2028">2027 October and may 2028</button>
+               <button type="button" class="option-btn" data-value="Already gave">Already gave</button>
+               <button type="button" class="option-btn" data-value="october one sitting 2027">october one sitting 2027</button>
+               <button type="button" class="option-btn" data-value="2030" data-reject2030="true">2030</button>
+             </div>
+
+             <div class="reveal" id="olevelExtended">
+               <div class="tiny" style="padding: 0.9rem; background: rgba(255,255,255,0.05); border-radius: 10px; line-height: 1.6;">
+                 yk u can't get daily star award if you give in two different sessions right? That's y me is gonna give oct 2027 and may 2028 in 2 sittings since I got 9 subjects , if u want daily star award and certificate better avoid it
+               </div>
+             </div>
+
+             <div class="srsly-anim hidden" id="srslyAnim">srsly</div>
+
+             <div class="reveal" id="olevelEnterWrap">
+               <button type="button" class="enter-btn" id="olevelEnterBtn">enter</button>
+             </div>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const ext = el.querySelector("#olevelExtended");
+        const srsly = el.querySelector("#srslyAnim");
+        const enterWrap = el.querySelector("#olevelEnterWrap");
+        const enterBtn = el.querySelector("#olevelEnterBtn");
+        const optionBtns = el.querySelectorAll("#olevelOptions .option-btn");
+        let selectedValue = "";
+
+        optionBtns.forEach((btn) => {
+          btn.onclick = () => {
+            if (btn.dataset.reject2030 === "true") {
+              selectedValue = "";
+              optionBtns.forEach(b => b.classList.remove("selected"));
+              srsly.classList.remove("hidden");
+              ext.classList.remove("show");
+              enterWrap.classList.remove("show");
+              return;
+            }
+
+            optionBtns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            srsly.classList.add("hidden");
+
+            selectedValue = btn.dataset.value;
+
+            if (btn.dataset.expand === "true") {
+              ext.classList.add("show");
+            } else {
+              ext.classList.remove("show");
+            }
+
+            enterWrap.classList.add("show");
+          };
+        });
+
+        enterBtn.onclick = () => {
+          if (!selectedValue) return;
+          document.getElementById("oLevels").value = selectedValue;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "16. improve",
+      html: `<div class="text">Last but not least , HOW DO I IMPROVE FOR YOU MS.AREECHA?</div>
+             <textarea class="typing-field" id="improveInput" placeholder="say smth eg. More ja"></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="improveEnter">enter</button>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#improveInput");
+        const err = el.querySelector("[data-error]");
+
+        el.querySelector("#improveEnter").onclick = () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("improve").value = val;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "17. final msg / waste link",
+      html: `<div class="final-main">Sorry for wasting your time . Ig  tumi preety much disgusted abt this things am giving but yk I can't stop or avoid it anyway either . It's weird for me to say but my head is most of the times filled with ya smile. Although this is a nuisance cuz koydin age exam e matha khatai te gesi and idk y I ended up wasting my mock duration minutes thinking abt ya.(Just sharing stuffs u prolly don't wanna hear 😞)</div>
+             <div class="final-italic">Thank you for going through this file with patience and time :)</div>
+             <div class="final-italic">(Idk nijer chehera kmne dekhabo to u , after I said this all .<br>Anyway thanks :)</div>
+             <div class="waste-link" id="wasteLink">Ekhono disgusted na? Click here to waste more time . <span style="color: var(--blue); text-decoration: none;">(recommend)</span></div>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        el.querySelector("#wasteLink").onclick = () => goNext();
+      },
+    },
+
+    {
+      label: "18. rejected 3 times",
+      html: `<div class="text">Ik you rejected me 3 times already but unlike others who just move on I just can't . I have tried for many years cuz I knew from the start there is no way u accepting someone like me anyway .</div>`,
+    },
+
+    {
+      label: "19. still same",
+      html: `<div class="text">Whenever I asked any niggas abt you they would just say "o depressed and complicated girl" and similar shits . (Tomar kacher bondhurai bolse not the idiots )</div>
+             <div class="text">Ik I asked u once but imma ask again cuz u me not give up on smth untill I get valid reason .</div>
+             <div class="text">Soooooooo.... Are you still the same ?</div>
+             <div class="options" id="stillSameOptions">
+               <button type="button" class="option-btn" data-value="yes">1. yes</button>
+               <button type="button" class="option-btn" data-value="No">2. No</button>
+             </div>
+             <div class="field-error" data-error></div>
+             <div class="tiny" style="margin-top: 1rem;">Cringe but am worried abt smth I can do nothing .</div>`,
+      init: (el, goNext) => {
+        let chosen = "";
+        const btns = el.querySelectorAll("#stillSameOptions .option-btn");
+        const err = el.querySelector("[data-error]");
+
+        btns.forEach((btn) => {
+          btn.onclick = () => {
+            btns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            chosen = btn.dataset.value;
+            err.classList.remove("show");
+          };
+        });
+
+        nextBtn.onclick = () => {
+          if (!chosen) {
+            err.textContent = "pick one option first 👀";
+            err.classList.add("show");
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("stillSame").value = chosen;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "20. image",
+      html: `<div class="text">btw remember this 🤧</div>
+             <img class="crush-img"
+                  src="https://i.postimg.cc/Y2dqYCNJ/IMG-20261111-003612.jpg"
+                  alt="caught your side eye"
+                  onerror="this.style.display='none'; document.getElementById('imgFallback').style.display='block';" />
+             <a class="img-fallback hidden" id="imgFallback"
+                href="https://i.postimg.cc/Y2dqYCNJ/IMG-20261111-003612.jpg" target="_blank" rel="noopener">
+               open the picture here →
+             </a>
+             <div class="text">This image  was taken by me when my niggas were annoying u by telling am taking pictures of ya .</div>
+             <div class="text">And I definitely kept the picture as I caught your side eye BUHAHAHAHAHA</div>`,
+    },
+
+    {
+      label: "21. BUHAHAHAHAHAVA",
+      html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHAHAHAHAHAVA</div>`,
+    },
+
+    {
+      label: "22. BUHHA",
+      html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHHA</div>`,
+    },
+
+    {
+      label: "23. class 7 bgs copy",
+      html: `<div class="text">Btw , there is smth else I wanted to tell ya to..</div>
+             <div class="text">Class 7 er last er dike Amar bgs copy naira ekbar disilo for no goddamn reason. Okay fine u hate but bhai copy floor e directly ke falay. Amar mukhe marle aro better hoito .</div>
+             <div class="text">But floor e falaiso je oita onk humiliating chilo . Jodio u always did but aita extreme chilo. But Ami bhebe nisilam that maybe since I got u into trouble with aunty (though you never said what happened whenever I asked tho it's not smth you can say as it's personal stuff)</div>
+             <div class="text">But If anything went wrong for me , sorry again .</div>`,
+    },
+
+    {
+      label: "24. naira knows",
+      html: `<div class="text">Idk how but y do naira and few others know I talk w u still? Did you tell them ?</div>
+             <div class="options" id="nairaOptions">
+               <button type="button" class="option-btn" data-value="yes">1. yes</button>
+               <button type="button" class="option-btn" data-value="No">2. No</button>
+               <button type="button" class="option-btn" data-value="Kinda">3. Kinda</button>
+             </div>
+             <div class="field-error" data-error></div>`,
+      init: (el, goNext) => {
+        let chosen = "";
+        const btns = el.querySelectorAll("#nairaOptions .option-btn");
+        const err = el.querySelector("[data-error]");
+
+        btns.forEach((btn) => {
+          btn.onclick = () => {
+            btns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            chosen = btn.dataset.value;
+            err.classList.remove("show");
+          };
+        });
+
+        nextBtn.onclick = () => {
+          if (!chosen) {
+            err.textContent = "pick one option first 👀";
+            err.classList.add("show");
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("nairaKnow").value = chosen;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "25. anything u wanna say",
+      html: `<div class="text">End of file.</div>
+             <div class="text">Anything u wanna say ?</div>
+             <textarea class="typing-field" id="finalSayInput" placeholder="type here..."></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="finalSendBtn">enter</button>
+             <div class="final-italic hidden" id="savedNote" style="margin-top: 1.25rem;">(All information sent and chosen are saved and can't be displayed twice)</div>`,
+      init: (el) => {
+        nextBtn.classList.add("hidden");
+        const sendBtn = el.querySelector("#finalSendBtn");
+        const input = el.querySelector("#finalSayInput");
+        const note = el.querySelector("#savedNote");
+        const err = el.querySelector("[data-error]");
+
+        sendBtn.onclick = async () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("anythingSay").value = val;
+
+          stopTimer();
+          sendBtn.disabled = true;
+          sendBtn.textContent = "sending…";
+          await autoSubmit();
+          input.disabled = true;
+          sendBtn.style.display = "none";
+          note.classList.remove("hidden");
+        };
+      },
+    },
+  ];
+
+  function renderStep(n) {
+    const step = steps[n];
+    if (!step) return;
+
+    stage.innerHTML = `<section class="step active">${step.html}</section>`;
+
+    document.body.classList.remove("red-theme");
+
+    nextBtn.classList.remove("hidden");
+    nextBtn.textContent = "ok →";
+    nextBtn.onclick = goNext;
+
+    startTimer();
+
+    if (step.init) step.init(stage, goNext);
+  }
+
+  function goNext() {
+    stopTimer();
+    currentStep++;
+    if (currentStep >= steps.length) return;
+    renderStep(currentStep);
+  }
+
+  async function autoSubmit() {
+    const ordered = Object.keys(timings).map(Number).sort((a, b) => a - b);
+    const pageTimes = ordered
+      .map((i) => `${steps[i].label}: ${timings[i]}s`)
+      .join("\n");
+    const totalSeconds = ordered.reduce((sum, i) => sum + timings[i], 0);
+
+    const data = {
+      access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
+      subject:        "💌 Answers from the proposal page",
+      from_name:      "Proposal Page",
+      reject_reason:  document.getElementById("rejectReason").value,
+      hold_hand:      document.getElementById("holdHand").value,
+      o_levels:       document.getElementById("oLevels").value,
+      improve:        document.getElementById("improve").value,
+      still_same:     document.getElementById("stillSame").value,
+      naira_knows:    document.getElementById("nairaKnow").value,
+      anything_to_say: document.getElementById("anythingSay").value,
+      page_times:     pageTimes,
+      total_seconds:  totalSeconds,
+    };
+
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+      console.log("Web3Forms response:", json);
+    } catch (err) {
+      console.error("submit failed:", err);
+    }
+  }
+
+  renderStep(0);
+})();
+</script>
+</body>
+</html>
