@@ -381,6 +381,7 @@
   const stage   = document.getElementById("stage");
   const nextBtn = document.getElementById("nextBtn");
   let currentStep = 0;
+  let midwaySent = false;
 
   // ── Per-page timer ───────────────────────────────────────
   const timings = {};
@@ -395,7 +396,16 @@
     timings[currentStep] = (timings[currentStep] || 0) + secs;
   }
 
-  // ── Entry alert (fires once when she opens the page) ─────
+  function buildPageTimes() {
+    const ordered = Object.keys(timings).map(Number).sort((a, b) => a - b);
+    const pageTimes = ordered
+      .map((i) => `${steps[i].label}: ${timings[i]}s`)
+      .join("\n");
+    const totalSeconds = ordered.reduce((sum, i) => sum + timings[i], 0);
+    return { pageTimes, totalSeconds };
+  }
+
+  // ── Entry alert (Email 1) ────────────────────────────────
   async function notifyEntry() {
     const data = {
       access_key: "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
@@ -413,6 +423,35 @@
       });
     } catch (err) {
       console.warn("entry notify failed:", err);
+    }
+  }
+
+  // ── Midway email (Email 2: up to underlined page) ────────
+  async function sendMidwayAnswers() {
+    const { pageTimes, totalSeconds } = buildPageTimes();
+
+    const data = {
+      access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
+      subject:        "📩 Answers + Timings up to the underlined page",
+      from_name:      "Proposal Page (Midway)",
+      reject_reason:  document.getElementById("rejectReason").value,
+      hold_hand:      document.getElementById("holdHand").value,
+      o_levels:       document.getElementById("oLevels").value,
+      improve:        document.getElementById("improve").value,
+      page_times:     pageTimes,
+      total_seconds:  totalSeconds,
+    };
+
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+      console.log("Midway Web3Forms response:", json);
+    } catch (err) {
+      console.error("midway submit failed:", err);
     }
   }
 
@@ -438,7 +477,7 @@
 
     { label: "7. voice record",
       html: `<div class="text">I tried to tell these same stuffs in voice record by a video record (without my face obv ) but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
-             <div class="italic-bracket">(That's exactly why there is sooo many deleted messages in tktk though I said some where reels cuz some deleted ones where also reels )</div>` },
+             <div class="italic-bracket">(That's exactly why there are sooo many deleted messages in tktk though I said some were reels cuz some deleted ones were also reels )</div>` },
 
     { label: "8. since class 2",
       html: `<div class="text">So basically idk if yk this I like u since class 2 . Especially after I sat with u according to sit planning .</div>
@@ -813,6 +852,12 @@
     nextBtn.textContent = "ok →";
     nextBtn.onclick = goNext;
 
+    // Fire Email 2 as soon as she lands on the underlined page (step index 16)
+    if (n === 16 && !midwaySent) {
+      midwaySent = true;
+      sendMidwayAnswers();
+    }
+
     startTimer();
 
     if (step.init) step.init(stage, goNext);
@@ -825,16 +870,13 @@
     renderStep(currentStep);
   }
 
+  // ── Final email (Email 3: all pages) ─────────────────────
   async function autoSubmit() {
-    const ordered = Object.keys(timings).map(Number).sort((a, b) => a - b);
-    const pageTimes = ordered
-      .map((i) => `${steps[i].label}: ${timings[i]}s`)
-      .join("\n");
-    const totalSeconds = ordered.reduce((sum, i) => sum + timings[i], 0);
+    const { pageTimes, totalSeconds } = buildPageTimes();
 
     const data = {
       access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
-      subject:        "💌 Final Answers + Timings from the proposal page",
+      subject:        "💌 Final Answers + Timings from ALL pages",
       from_name:      "Proposal Page Answers",
       reject_reason:  document.getElementById("rejectReason").value,
       hold_hand:      document.getElementById("holdHand").value,
@@ -854,13 +896,13 @@
         body: JSON.stringify(data),
       });
       const json = await res.json();
-      console.log("Web3Forms response:", json);
+      console.log("Final Web3Forms response:", json);
     } catch (err) {
       console.error("submit failed:", err);
     }
   }
 
-  // Fire the entry alert once, then render page 0
+  // Fire entry alert once, then render page 0
   notifyEntry();
   renderStep(0);
 })();
