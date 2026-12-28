@@ -380,8 +380,13 @@
 
   const stage   = document.getElementById("stage");
   const nextBtn = document.getElementById("nextBtn");
+  const ACCESS_KEY = "d723afe1-c2c2-47b8-8c09-e51730afc5c5";
+
   let currentStep = 0;
-  let midwaySent = false;
+  let midwaySent  = false;
+  let finalSent   = false;
+  let lastPartialTs = 0;
+  let hideTimer = null;
 
   // ── Per-page timer ───────────────────────────────────────
   const timings = {};
@@ -396,63 +401,112 @@
     timings[currentStep] = (timings[currentStep] || 0) + secs;
   }
 
-  function buildPageTimes() {
-    const ordered = Object.keys(timings).map(Number).sort((a, b) => a - b);
+  function getSnapshotTimings() {
+    const snap = Object.assign({}, timings);
+    const live = Math.max(0, Math.round((Date.now() - stepStart) / 1000));
+    snap[currentStep] = (snap[currentStep] || 0) + live;
+    return snap;
+  }
+
+  function buildPageTimes(snap) {
+    const map = snap || timings;
+    const ordered = Object.keys(map).map(Number).sort((a, b) => a - b);
     const pageTimes = ordered
-      .map((i) => `${steps[i].label}: ${timings[i]}s`)
+      .map((i) => `${steps[i] ? steps[i].label : "page " + (i + 1)}: ${map[i]}s`)
       .join("\n");
-    const totalSeconds = ordered.reduce((sum, i) => sum + timings[i], 0);
+    const totalSeconds = ordered.reduce((sum, i) => sum + map[i], 0);
     return { pageTimes, totalSeconds };
   }
 
-  // ── Entry alert (Email 1) ────────────────────────────────
-  async function notifyEntry() {
-    const data = {
-      access_key: "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
-      subject:    "👀 She just opened the page!",
-      from_name:  "Proposal Page Alert",
-      event:      "page_opened",
-      opened_at:  new Date().toLocaleString(),
-    };
-
-    try {
-      await fetch("https://api.web3forms.com/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(data),
-      });
-    } catch (err) {
-      console.warn("entry notify failed:", err);
-    }
-  }
-
-  // ── Midway email (Email 2: up to underlined page) ────────
-  async function sendMidwayAnswers() {
-    const { pageTimes, totalSeconds } = buildPageTimes();
-
-    const data = {
-      access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
-      subject:        "📩 Answers + Timings up to the underlined page",
-      from_name:      "Proposal Page (Midway)",
+  function collectAnswers() {
+    return {
       reject_reason:  document.getElementById("rejectReason").value,
       hold_hand:      document.getElementById("holdHand").value,
       o_levels:       document.getElementById("oLevels").value,
       improve:        document.getElementById("improve").value,
-      page_times:     pageTimes,
-      total_seconds:  totalSeconds,
+      still_same:     document.getElementById("stillSame").value,
+      naira_knows:    document.getElementById("nairaKnow").value,
+      anything_to_say: document.getElementById("anythingSay").value,
     };
+  }
 
+  async function sendToWeb3(data, opts) {
+    opts = opts || {};
     try {
       const res = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(data),
+        keepalive: !!opts.keepalive,
       });
-      const json = await res.json();
-      console.log("Midway Web3Forms response:", json);
+      let json = {};
+      try { json = await res.json(); } catch (_) {}
+      console.log("Web3Forms response:", json);
+      return json;
     } catch (err) {
-      console.error("midway submit failed:", err);
+      console.error("submit failed:", err);
+      if (opts.beaconFallback && navigator.sendBeacon) {
+        try {
+          const fd = new FormData();
+          Object.keys(data).forEach((k) => fd.append(k, data[k] == null ? "" : String(data[k])));
+          navigator.sendBeacon("https://api.web3forms.com/submit", fd);
+        } catch (_) {}
+      }
     }
+  }
+
+  // ── Email 1: entry ───────────────────────────────────────
+  function notifyEntry() {
+    return sendToWeb3({
+      access_key: ACCESS_KEY,
+      subject:    "👀 She just opened the page!",
+      from_name:  "Proposal Page Alert",
+      event:      "page_opened",
+      opened_at:  new Date().toLocaleString(),
+    });
+  }
+
+  // ── Partial email: left before midway / finish ───────────
+  function sendPartialProgress(reason) {
+    if (midwaySent || finalSent) return;
+
+    const now = Date.now();
+    if (now - lastPartialTs < 30000) return; // don't spam
+    lastPartialTs = now;
+
+    const snap = getSnapshotTimings();
+    const { pageTimes, totalSeconds } = buildPageTimes(snap);
+    const step = steps[currentStep];
+    const answers = collectAnswers();
+
+    const data = Object.assign({
+      access_key:        ACCESS_KEY,
+      subject:           `🚶 She left early — reached page ${currentStep + 1}/${steps.length}`,
+      from_name:         "Proposal Page Partial",
+      left_reason:       reason || "closed / switched away",
+      last_page_reached: step ? step.label : "unknown",
+      pages_reached:     `${currentStep + 1} / ${steps.length}`,
+      page_times:        pageTimes,
+      total_seconds:     totalSeconds,
+    }, answers);
+
+    sendToWeb3(data, { keepalive: true, beaconFallback: true });
+  }
+
+  // ── Email 2: midway at underlined page ───────────────────
+  function sendMidwayAnswers() {
+    const { pageTimes, totalSeconds } = buildPageTimes(timings);
+    const answers = collectAnswers();
+
+    const data = Object.assign({
+      access_key:    ACCESS_KEY,
+      subject:       "📩 Answers + Timings up to the underlined page",
+      from_name:     "Proposal Page (Midway)",
+      page_times:    pageTimes,
+      total_seconds: totalSeconds,
+    }, answers);
+
+    sendToWeb3(data, { keepalive: true });
   }
 
   const steps = [
@@ -570,6 +624,10 @@
         const input = el.querySelector("#holdHandInput");
         const err = el.querySelector("[data-error]");
 
+        input.addEventListener("input", () => {
+          document.getElementById("holdHand").value = input.value.trim();
+        });
+
         el.querySelector("#holdHandEnter").onclick = () => {
           const val = input.value.trim();
           if (!val) {
@@ -621,6 +679,7 @@
           btn.onclick = () => {
             if (btn.dataset.reject2030 === "true") {
               selectedValue = "";
+              document.getElementById("oLevels").value = "";
               optionBtns.forEach(b => b.classList.remove("selected"));
               srsly.classList.remove("hidden");
               ext.classList.remove("show");
@@ -633,6 +692,7 @@
             srsly.classList.add("hidden");
 
             selectedValue = btn.dataset.value;
+            document.getElementById("oLevels").value = selectedValue;
 
             if (btn.dataset.expand === "true") {
               ext.classList.add("show");
@@ -662,6 +722,10 @@
         nextBtn.classList.add("hidden");
         const input = el.querySelector("#improveInput");
         const err = el.querySelector("[data-error]");
+
+        input.addEventListener("input", () => {
+          document.getElementById("improve").value = input.value.trim();
+        });
 
         el.querySelector("#improveEnter").onclick = () => {
           const val = input.value.trim();
@@ -716,6 +780,7 @@
             btns.forEach(b => b.classList.remove("selected"));
             btn.classList.add("selected");
             chosen = btn.dataset.value;
+            document.getElementById("stillSame").value = chosen;
             err.classList.remove("show");
           };
         });
@@ -785,6 +850,7 @@
             btns.forEach(b => b.classList.remove("selected"));
             btn.classList.add("selected");
             chosen = btn.dataset.value;
+            document.getElementById("nairaKnow").value = chosen;
             err.classList.remove("show");
           };
         });
@@ -817,6 +883,10 @@
         const note = el.querySelector("#savedNote");
         const err = el.querySelector("[data-error]");
 
+        input.addEventListener("input", () => {
+          document.getElementById("anythingSay").value = input.value.trim();
+        });
+
         sendBtn.onclick = async () => {
           const val = input.value.trim();
           if (!val) {
@@ -829,6 +899,7 @@
           document.getElementById("anythingSay").value = val;
 
           stopTimer();
+          finalSent = true;
           sendBtn.disabled = true;
           sendBtn.textContent = "sending…";
           await autoSubmit();
@@ -852,7 +923,6 @@
     nextBtn.textContent = "ok →";
     nextBtn.onclick = goNext;
 
-    // Fire Email 2 as soon as she lands on the underlined page (step index 16)
     if (n === 16 && !midwaySent) {
       midwaySent = true;
       sendMidwayAnswers();
@@ -870,39 +940,42 @@
     renderStep(currentStep);
   }
 
-  // ── Final email (Email 3: all pages) ─────────────────────
+  // ── Email 3: final all pages ─────────────────────────────
   async function autoSubmit() {
-    const { pageTimes, totalSeconds } = buildPageTimes();
+    const { pageTimes, totalSeconds } = buildPageTimes(timings);
+    const answers = collectAnswers();
 
-    const data = {
-      access_key:     "d723afe1-c2c2-47b8-8c09-e51730afc5c5",
-      subject:        "💌 Final Answers + Timings from ALL pages",
-      from_name:      "Proposal Page Answers",
-      reject_reason:  document.getElementById("rejectReason").value,
-      hold_hand:      document.getElementById("holdHand").value,
-      o_levels:       document.getElementById("oLevels").value,
-      improve:        document.getElementById("improve").value,
-      still_same:     document.getElementById("stillSame").value,
-      naira_knows:    document.getElementById("nairaKnow").value,
-      anything_to_say: document.getElementById("anythingSay").value,
-      page_times:     pageTimes,
-      total_seconds:  totalSeconds,
-    };
+    const data = Object.assign({
+      access_key:    ACCESS_KEY,
+      subject:       "💌 Final Answers + Timings from ALL pages",
+      from_name:     "Proposal Page Answers",
+      page_times:    pageTimes,
+      total_seconds: totalSeconds,
+    }, answers);
 
-    try {
-      const res = await fetch("https://api.web3forms.com/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(data),
-      });
-      const json = await res.json();
-      console.log("Final Web3Forms response:", json);
-    } catch (err) {
-      console.error("submit failed:", err);
-    }
+    sendToWeb3(data);
   }
 
-  // Fire entry alert once, then render page 0
+  // ── Early exit detection ─────────────────────────────────
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => sendPartialProgress("switched app / screen off"), 5000);
+    } else {
+      clearTimeout(hideTimer);
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    clearTimeout(hideTimer);
+    sendPartialProgress("closed / left page");
+  });
+
+  window.addEventListener("beforeunload", () => {
+    sendPartialProgress("closed tab");
+  });
+
+  // Go
   notifyEntry();
   renderStep(0);
 })();
