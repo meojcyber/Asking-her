@@ -398,4 +398,699 @@
   let currentStep = 0;
   let midwaySent  = false;
   let finalSent   = false;
-  let lastPartial
+  let lastPartialTs = 0;
+  let hideTimer = null;
+
+  // ── Per-page timer ───────────────────────────────────────
+  const timings = {};
+  let stepStart = Date.now();
+
+  function startTimer() {
+    stepStart = Date.now();
+  }
+
+  function stopTimer() {
+    const secs = Math.max(0, Math.round((Date.now() - stepStart) / 1000));
+    timings[currentStep] = (timings[currentStep] || 0) + secs;
+  }
+
+  function getSnapshotTimings() {
+    const snap = Object.assign({}, timings);
+    const live = Math.max(0, Math.round((Date.now() - stepStart) / 1000));
+    snap[currentStep] = (snap[currentStep] || 0) + live;
+    return snap;
+  }
+
+  function buildPageTimes(snap) {
+    const map = snap || timings;
+    const ordered = Object.keys(map).map(Number).sort((a, b) => a - b);
+    const pageTimes = ordered
+      .map((i) => `${steps[i] ? steps[i].label : "page " + (i + 1)}: ${map[i]}s`)
+      .join("\n");
+    const totalSeconds = ordered.reduce((sum, i) => sum + map[i], 0);
+    return { pageTimes, totalSeconds };
+  }
+
+  function collectAnswers() {
+    return {
+      reject_reason:  document.getElementById("rejectReason").value,
+      hold_hand:      document.getElementById("holdHand").value,
+      o_levels:       document.getElementById("oLevels").value,
+      improve:        document.getElementById("improve").value,
+      still_same:     document.getElementById("stillSame").value,
+      naira_knows:    document.getElementById("nairaKnow").value,
+      anything_to_say: document.getElementById("anythingSay").value,
+    };
+  }
+
+  async function sendToWeb3(data, opts) {
+    opts = opts || {};
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(data),
+        keepalive: !!opts.keepalive,
+      });
+      let json = {};
+      try { json = await res.json(); } catch (_) {}
+      console.log("Web3Forms response:", json);
+      return json;
+    } catch (err) {
+      console.error("submit failed:", err);
+      if (opts.beaconFallback && navigator.sendBeacon) {
+        try {
+          const fd = new FormData();
+          Object.keys(data).forEach((k) => fd.append(k, data[k] == null ? "" : String(data[k])));
+          navigator.sendBeacon("https://api.web3forms.com/submit", fd);
+        } catch (_) {}
+      }
+    }
+  }
+
+  // ── Email 1: entry ───────────────────────────────────────
+  function notifyEntry() {
+    return sendToWeb3({
+      access_key: ACCESS_KEY,
+      subject:    "👀 She just opened the page!",
+      from_name:  "Proposal Page Alert",
+      event:      "page_opened",
+      opened_at:  new Date().toLocaleString(),
+    });
+  }
+
+  // ── Partial email: left before midway / finish ───────────
+  function sendPartialProgress(reason) {
+    if (midwaySent || finalSent) return;
+
+    const now = Date.now();
+    if (now - lastPartialTs < 30000) return;
+    lastPartialTs = now;
+
+    const snap = getSnapshotTimings();
+    const { pageTimes, totalSeconds } = buildPageTimes(snap);
+    const step = steps[currentStep];
+    const answers = collectAnswers();
+
+    const data = Object.assign({
+      access_key:        ACCESS_KEY,
+      subject:           `🚶 She left early — reached page ${currentStep + 1}/${steps.length}`,
+      from_name:         "Proposal Page Partial",
+      left_reason:       reason || "closed / switched away",
+      last_page_reached: step ? step.label : "unknown",
+      pages_reached:     `${currentStep + 1} / ${steps.length}`,
+      page_times:        pageTimes,
+      total_seconds:     totalSeconds,
+    }, answers);
+
+    sendToWeb3(data, { keepalive: true, beaconFallback: true });
+  }
+
+  // ── Email 2: midway at underlined page ───────────────────
+  function sendMidwayAnswers() {
+    const { pageTimes, totalSeconds } = buildPageTimes(timings);
+    const answers = collectAnswers();
+
+    const data = Object.assign({
+      access_key:    ACCESS_KEY,
+      subject:       "📩 Answers + Timings up to the underlined page",
+      from_name:     "Proposal Page (Midway)",
+      page_times:    pageTimes,
+      total_seconds: totalSeconds,
+    }, answers);
+
+    sendToWeb3(data, { keepalive: true });
+  }
+
+  const steps = [
+
+    // ── Gate 1: first name ────────────────────────────────
+    {
+      label: "0. gate: first name",
+      html: `<div class="text" style="font-weight: 600;">Enter your "First" name to continue</div>
+             <div class="green-note">For security and avoiding stranger access</div>
+             <textarea class="typing-field short-field" id="gateFirstInput" placeholder="type your name..."></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="gateFirstEnter">enter</button>`,
+      init: (el) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#gateFirstInput");
+        const err = el.querySelector("[data-error]");
+        const btn = el.querySelector("#gateFirstEnter");
+
+        const DIRECT = ["tansrita", "transrita", "tansritha", "transritha"];
+        const NICK   = "areesha";
+
+        function submit() {
+          const val = input.value.trim().toLowerCase();
+          if (!val) {
+            err.textContent = "pls type your name first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          if (DIRECT.includes(val)) {
+            err.classList.remove("show");
+            jumpTo(2); // Hola ig
+            return;
+          }
+          if (val === NICK) {
+            err.classList.remove("show");
+            jumpTo(1); // ask last name
+            return;
+          }
+          err.textContent = "that name doesn't seem right 👀";
+          err.classList.add("show");
+          input.focus();
+        }
+
+        btn.onclick = submit;
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        });
+      },
+    },
+
+    // ── Gate 2: last name (only if Areesha) ───────────────
+    {
+      label: "0b. gate: last name",
+      html: `<div class="text" style="font-weight: 600;">What's the last part of name ?</div>
+             <div class="italic-bracket">(You could have answered you second name tho)</div>
+             <textarea class="typing-field short-field" id="gateLastInput" placeholder="type here..."></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="gateLastEnter">enter</button>`,
+      init: (el) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#gateLastInput");
+        const err = el.querySelector("[data-error]");
+        const btn = el.querySelector("#gateLastEnter");
+
+        const LAST = ["ahsan", "ahsaan"];
+
+        function submit() {
+          const val = input.value.trim().toLowerCase();
+          if (!val) {
+            err.textContent = "pls type the last part first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          if (LAST.includes(val)) {
+            err.classList.remove("show");
+            jumpTo(2); // Hola ig
+            return;
+          }
+          err.textContent = "doesn't match 👀";
+          err.classList.add("show");
+          input.focus();
+        }
+
+        btn.onclick = submit;
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        });
+      },
+    },
+
+    { label: "1. Hola ig",
+      html: `<div class="text">Hola ig</div>` },
+
+    { label: "2. idk aita ki",
+      html: `<div class="text">Idk aita ki but if u free rn then u can go on cuz this shit is embarrassingly long and idk .</div>` },
+
+    { label: "3. aishob jinish",
+      html: `<div class="text">So aishob jinish technically Ami tomake ask Korte chaisilam irl. But it's kinda complicated ykyk.</div>` },
+
+    { label: "4. sorry wasting",
+      html: `<div class="text">Sorry wasting your free time before new year but yeah...</div>` },
+
+    { label: "5. 1.2 years",
+      html: `<div class="text">I made this thing to simply ask you them cuz yk asking them to u in tktk is gonna take at least 1.2 years <span class="code">(I calculated based on your replying rate)</span></div>` },
+
+    { label: "6. ily pathetic",
+      html: `<div class="text">Er aita bola weird but ykr that ily . And ye jani am super duper pathetic .</div>` },
+
+    { label: "7. voice record",
+      html: `<div class="text">I tried to tell these same stuffs in voice record by a video record (without my face obv ) but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
+             <div class="italic-bracket">(That's exactly why there are sooo many deleted messages in tktk though I said some were reels cuz some deleted ones were also reels )</div>` },
+
+    { label: "8. since class 2",
+      html: `<div class="text">So basically idk if yk this I like u since class 2 . Especially after I sat with u according to sit planning .</div>
+             <div class="text">That's prolly the time I think I started liking you for your your tiNy bEhavIoRs (ik very weird reason to like someone but yk am built different)</div>` },
+
+    { label: "9. lunatic",
+      html: `<div class="text">Jani oi shomoy ekta lunatic chilam , ekhono asi and that's exactly why i m still talking with you 🫵</div>` },
+
+    { label: "10. apologize intro",
+      html: `<div class="text">Btw I wanted to apologize abt some things tho . Idk if u ever thought abt those but I'mma say to keep myself at peace 😁.</div>` },
+
+    { label: "11. hit u",
+      html: `<div class="text">1. I hit u from class 2.5 till 7.1 ig(I thought it would be better if I keep it accurate enough ) . Also annoyed you by taking stuffs .</div>
+             <div class="text">Reason: I just wanted your attention 😭🙏</div>
+             <div class="italic-bracket">(Maf kore diyen mam cuz sometimes I really did hit hard )</div>` },
+
+    { label: "12. aurora",
+      html: `<div class="text">2. Checked my messenger chats few days ago and saw some things I hope didn't get messed up .like your sister Aurora or orora idk I forgot. I used to ask where she is and I'll catch her talk with her and stuff . Idk Tumi kmne dekhso but Ami dekhar Por I felt like a fking pdf file .</div>
+             <div class="text">Reason: wanted to start or continue a conversation badly 🥺</div>
+             <div class="tiny">And rest better not be mentioned but forgive me for all</div>` },
+
+    {
+      label: "13. reject reason",
+      html: `<div class="text">Idk how to say it formally so imma just ask it directly.</div>
+
+             <div class="reveal" id="reveal1">
+               <button type="button" class="y-reject-btn" id="yRejectMeBtn">
+                 Y U REJECT ME
+                 <span class="y-reject-sub">click to continue</span>
+               </button>
+             </div>
+
+             <div class="reveal" id="reveal2">
+               <div class="text" style="margin-bottom: 0.5rem;">Yk how pathetic I m but ngl I genuinely wanna know it and improve meself</div>
+               <div class="red-title hidden" id="redTitle">choose another button</div>
+               <div class="options" id="rejectOptions">
+                 <button type="button" class="option-btn" data-value="I don't like u">
+                   I don't like u <span class="tiny">(imma bet 200tk u gonna choose this )</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="I like someone else">
+                   I like someone else <span class="tiny">(ig u won't chose it cuz u said u don't like anyone)</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="You ugly">
+                   You ugly <span class="tiny">( ik that but thats holy rude. ALLAH TOMAR BICHAR KRBE)</span>
+                 </button>
+                 <button type="button" class="option-btn" data-value="Jani na" data-janina="true">
+                   Jani na <span class="tiny">(don't click this one pls am tired if getting ignored by u in this similar way)</span>
+                 </button>
+               </div>
+             </div>`,
+      init: (el, goNext) => {
+        nextBtn.onclick = () => {
+          el.querySelector("#reveal1").classList.add("show");
+          nextBtn.classList.add("hidden");
+        };
+
+        const yBtn = el.querySelector("#yRejectMeBtn");
+        yBtn.onclick = () => {
+          el.querySelector("#reveal2").classList.add("show");
+          yBtn.disabled = true;
+        };
+
+        el.querySelectorAll("#rejectOptions .option-btn").forEach((btn) => {
+          btn.onclick = () => {
+            if (btn.dataset.janina === "true") {
+              if (btn.dataset.triggered === "true") return;
+              btn.dataset.triggered = "true";
+              btn.textContent = "did I just say don't click";
+              btn.classList.add("danger");
+              btn.disabled = true;
+              el.querySelector("#redTitle").classList.remove("hidden");
+              document.body.classList.add("red-theme");
+              return;
+            }
+            document.getElementById("rejectReason").value = btn.dataset.value;
+            goNext();
+          };
+        });
+      },
+    },
+
+    {
+      label: "14. hold hand",
+      html: `<div class="text">okay okay , so is there or will there be any way I can I errr um hold ya hand ? (not wanna disgust u but just saying what I wanna say )</div>
+             <textarea class="typing-field" id="holdHandInput" placeholder="say smth eg shut up"></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="holdHandEnter">enter</button>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#holdHandInput");
+        const err = el.querySelector("[data-error]");
+
+        input.addEventListener("input", () => {
+          document.getElementById("holdHand").value = input.value.trim();
+        });
+
+        el.querySelector("#holdHandEnter").onclick = () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("holdHand").value = val;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "15. o levels",
+      html: `<div class="text" style="font-weight: 600; margin-bottom: 0.5rem;">Btw when u giving o lvls?</div>
+             <div class="options" id="olevelOptions">
+               <button type="button" class="option-btn" data-value="2027 may one sitting">2027 may one sitting</button>
+               <button type="button" class="option-btn" data-value="2027 may and October two sitting" data-expand="true">2027 may and October two sitting</button>
+               <button type="button" class="option-btn" data-value="2027 October and may 2028">2027 October and may 2028</button>
+               <button type="button" class="option-btn" data-value="Already gave">Already gave</button>
+               <button type="button" class="option-btn" data-value="october one sitting 2027">october one sitting 2027</button>
+               <button type="button" class="option-btn" data-value="2030" data-reject2030="true">2030</button>
+             </div>
+
+             <div class="reveal" id="olevelExtended">
+               <div class="tiny" style="padding: 0.9rem; background: rgba(255,255,255,0.05); border-radius: 10px; line-height: 1.6;">
+                 yk u can't get daily star award if you give in two different sessions right? That's y me is gonna give oct 2027 and may 2028 in 2 sittings since I got 9 subjects , if u want daily star award and certificate better avoid it
+               </div>
+             </div>
+
+             <div class="srsly-anim hidden" id="srslyAnim">srsly</div>
+
+             <div class="reveal" id="olevelEnterWrap">
+               <button type="button" class="enter-btn" id="olevelEnterBtn">enter</button>
+             </div>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const ext = el.querySelector("#olevelExtended");
+        const srsly = el.querySelector("#srslyAnim");
+        const enterWrap = el.querySelector("#olevelEnterWrap");
+        const enterBtn = el.querySelector("#olevelEnterBtn");
+        const optionBtns = el.querySelectorAll("#olevelOptions .option-btn");
+        let selectedValue = "";
+
+        optionBtns.forEach((btn) => {
+          btn.onclick = () => {
+            if (btn.dataset.reject2030 === "true") {
+              selectedValue = "";
+              document.getElementById("oLevels").value = "";
+              optionBtns.forEach(b => b.classList.remove("selected"));
+              srsly.classList.remove("hidden");
+              ext.classList.remove("show");
+              enterWrap.classList.remove("show");
+              return;
+            }
+
+            optionBtns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            srsly.classList.add("hidden");
+
+            selectedValue = btn.dataset.value;
+            document.getElementById("oLevels").value = selectedValue;
+
+            if (btn.dataset.expand === "true") {
+              ext.classList.add("show");
+            } else {
+              ext.classList.remove("show");
+            }
+
+            enterWrap.classList.add("show");
+          };
+        });
+
+        enterBtn.onclick = () => {
+          if (!selectedValue) return;
+          document.getElementById("oLevels").value = selectedValue;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "16. improve",
+      html: `<div class="text">Last but not least , HOW DO I IMPROVE FOR YOU MS.AREECHA?</div>
+             <textarea class="typing-field" id="improveInput" placeholder="say smth eg. More ja"></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="improveEnter">enter</button>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        const input = el.querySelector("#improveInput");
+        const err = el.querySelector("[data-error]");
+
+        input.addEventListener("input", () => {
+          document.getElementById("improve").value = input.value.trim();
+        });
+
+        el.querySelector("#improveEnter").onclick = () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("improve").value = val;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "17. final msg / waste link",
+      isMidway: true,
+      html: `<div class="final-main">Sorry for wasting your time . Ig  tumi preety much disgusted abt this things am giving but yk I can't stop or avoid it anyway either . It's weird for me to say but my head is most of the times filled with ya smile. Although this is a nuisance cuz koydin age exam e matha khatai te gesi and idk y I ended up wasting my mock duration minutes thinking abt ya.(Just sharing stuffs u prolly don't wanna hear 😞)</div>
+             <div class="final-italic">Thank you for going through this file with patience and time :)</div>
+             <div class="final-italic">(Idk nijer chehera kmne dekhabo to u , after I said this all .<br>Anyway thanks :)</div>
+             <div class="waste-link" id="wasteLink">Ekhono disgusted na? Click here to waste more time . <span style="color: var(--blue); text-decoration: none;">(recommend)</span></div>`,
+      init: (el, goNext) => {
+        nextBtn.classList.add("hidden");
+        el.querySelector("#wasteLink").onclick = () => goNext();
+      },
+    },
+
+    {
+      label: "18. rejected 3 times",
+      html: `<div class="text">Ik you rejected me 3 times already but unlike others who just move on I just can't . I have tried for many years cuz I knew from the start there is no way u accepting someone like me anyway .</div>`,
+    },
+
+    {
+      label: "19. still same",
+      html: `<div class="text">Whenever I asked any niggas abt you they would just say "o depressed and complicated girl" and similar shits . (Tomar kacher bondhurai bolse not the idiots )</div>
+             <div class="text">Ik I asked u once but imma ask again cuz u me not give up on smth untill I get valid reason .</div>
+             <div class="text">Soooooooo.... Are you still the same ?</div>
+             <div class="options" id="stillSameOptions">
+               <button type="button" class="option-btn" data-value="yes">1. yes</button>
+               <button type="button" class="option-btn" data-value="No">2. No</button>
+             </div>
+             <div class="field-error" data-error></div>
+             <div class="tiny" style="margin-top: 1rem;">Cringe but am worried abt smth I can do nothing .</div>`,
+      init: (el, goNext) => {
+        let chosen = "";
+        const btns = el.querySelectorAll("#stillSameOptions .option-btn");
+        const err = el.querySelector("[data-error]");
+
+        btns.forEach((btn) => {
+          btn.onclick = () => {
+            btns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            chosen = btn.dataset.value;
+            document.getElementById("stillSame").value = chosen;
+            err.classList.remove("show");
+          };
+        });
+
+        nextBtn.onclick = () => {
+          if (!chosen) {
+            err.textContent = "pick one option first 👀";
+            err.classList.add("show");
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("stillSame").value = chosen;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "20. image",
+      html: `<div class="text">btw remember this 🤧</div>
+             <img class="crush-img"
+                  src="https://i.postimg.cc/Y2dqYCNJ/IMG-20261111-003612.jpg"
+                  alt="caught your side eye"
+                  onerror="this.style.display='none'; document.getElementById('imgFallback').style.display='block';" />
+             <a class="img-fallback hidden" id="imgFallback"
+                href="https://i.postimg.cc/Y2dqYCNJ/IMG-20261111-003612.jpg" target="_blank" rel="noopener">
+               open the picture here →
+             </a>
+             <div class="text">This image  was taken by me when my niggas were annoying u by telling am taking pictures of ya .</div>
+             <div class="text">And I definitely kept the picture as I caught your side eye BUHAHAHAHAHA</div>`,
+    },
+
+    {
+      label: "21. BUHAHAHAHAHAVA",
+      html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHAHAHAHAHAVA</div>`,
+    },
+
+    {
+      label: "22. BUHHA",
+      html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHHA</div>`,
+    },
+
+    {
+      label: "23. class 7 bgs copy",
+      html: `<div class="text">Btw , there is smth else I wanted to tell ya to..</div>
+             <div class="text">Class 7 er last er dike Amar bgs copy naira ekbar disilo for no goddamn reason. Okay fine u hate but bhai copy floor e directly ke falay. Amar mukhe marle aro better hoito .</div>
+             <div class="text">But floor e falaiso je oita onk humiliating chilo . Jodio u always did but aita extreme chilo. But Ami bhebe nisilam that maybe since I got u into trouble with aunty (though you never said what happened whenever I asked tho it's not smth you can say as it's personal stuff)</div>
+             <div class="text">But If anything went wrong for me , sorry again .</div>`,
+    },
+
+    {
+      label: "24. naira knows",
+      html: `<div class="text">Idk how but y do naira and few others know I talk w u still? Did you tell them ?</div>
+             <div class="options" id="nairaOptions">
+               <button type="button" class="option-btn" data-value="yes">1. yes</button>
+               <button type="button" class="option-btn" data-value="No">2. No</button>
+               <button type="button" class="option-btn" data-value="Kinda">3. Kinda</button>
+             </div>
+             <div class="field-error" data-error></div>`,
+      init: (el, goNext) => {
+        let chosen = "";
+        const btns = el.querySelectorAll("#nairaOptions .option-btn");
+        const err = el.querySelector("[data-error]");
+
+        btns.forEach((btn) => {
+          btn.onclick = () => {
+            btns.forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            chosen = btn.dataset.value;
+            document.getElementById("nairaKnow").value = chosen;
+            err.classList.remove("show");
+          };
+        });
+
+        nextBtn.onclick = () => {
+          if (!chosen) {
+            err.textContent = "pick one option first 👀";
+            err.classList.add("show");
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("nairaKnow").value = chosen;
+          goNext();
+        };
+      },
+    },
+
+    {
+      label: "25. anything u wanna say",
+      html: `<div class="text">End of file.</div>
+             <div class="text">Anything u wanna say ?</div>
+             <textarea class="typing-field" id="finalSayInput" placeholder="type here..."></textarea>
+             <div class="field-error" data-error></div>
+             <button type="button" class="enter-btn" id="finalSendBtn">enter</button>
+             <div class="final-italic hidden" id="savedNote" style="margin-top: 1.25rem;">(All information sent and chosen are saved and can't be displayed twice)</div>`,
+      init: (el) => {
+        nextBtn.classList.add("hidden");
+        const sendBtn = el.querySelector("#finalSendBtn");
+        const input = el.querySelector("#finalSayInput");
+        const note = el.querySelector("#savedNote");
+        const err = el.querySelector("[data-error]");
+
+        input.addEventListener("input", () => {
+          document.getElementById("anythingSay").value = input.value.trim();
+        });
+
+        sendBtn.onclick = async () => {
+          const val = input.value.trim();
+          if (!val) {
+            err.textContent = "pls type something first 👀";
+            err.classList.add("show");
+            input.focus();
+            return;
+          }
+          err.classList.remove("show");
+          document.getElementById("anythingSay").value = val;
+
+          stopTimer();
+          finalSent = true;
+          sendBtn.disabled = true;
+          sendBtn.textContent = "sending…";
+          await autoSubmit();
+          input.disabled = true;
+          sendBtn.style.display = "none";
+          note.classList.remove("hidden");
+        };
+      },
+    },
+  ];
+
+  function renderStep(n) {
+    const step = steps[n];
+    if (!step) return;
+
+    stage.innerHTML = `<section class="step active">${step.html}</section>`;
+
+    document.body.classList.remove("red-theme");
+
+    nextBtn.classList.remove("hidden");
+    nextBtn.textContent = "ok →";
+    nextBtn.onclick = goNext;
+
+    if (step.isMidway && !midwaySent) {
+      midwaySent = true;
+      sendMidwayAnswers();
+    }
+
+    startTimer();
+
+    if (step.init) step.init(stage, goNext);
+  }
+
+  function jumpTo(n) {
+    stopTimer();
+    currentStep = n;
+    if (currentStep >= steps.length) return;
+    renderStep(currentStep);
+  }
+
+  function goNext() {
+    jumpTo(currentStep + 1);
+  }
+
+  // ── Email 3: final all pages ─────────────────────────────
+  async function autoSubmit() {
+    const { pageTimes, totalSeconds } = buildPageTimes(timings);
+    const answers = collectAnswers();
+
+    const data = Object.assign({
+      access_key:    ACCESS_KEY,
+      subject:       "💌 Final Answers + Timings from ALL pages",
+      from_name:     "Proposal Page Answers",
+      page_times:    pageTimes,
+      total_seconds: totalSeconds,
+    }, answers);
+
+    sendToWeb3(data);
+  }
+
+  // ── Early exit detection ─────────────────────────────────
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => sendPartialProgress("switched app / screen off"), 5000);
+    } else {
+      clearTimeout(hideTimer);
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    clearTimeout(hideTimer);
+    sendPartialProgress("closed / left page");
+  });
+
+  window.addEventListener("beforeunload", () => {
+    sendPartialProgress("closed tab");
+  });
+
+  // Go
+  notifyEntry();
+  renderStep(0);
+})();
+</script>
+</body>
+</html>
