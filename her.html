@@ -40,6 +40,8 @@
     justify-content: center;
     align-items: center;
     padding: 2rem 1.5rem 8rem;
+    position: relative;
+    z-index: 2;
   }
 
   .step {
@@ -81,7 +83,7 @@
     color: var(--green);
     font-size: 0.78rem;
     line-height: 1.5;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.9rem;
   }
 
   .code {
@@ -153,7 +155,7 @@
   .reveal.show {
     max-height: 2000px;
     opacity: 1;
-    margin-top: 1.25rem;
+    margin-top: 0.9rem;
   }
 
   .options {
@@ -283,6 +285,7 @@
   .typing-field.short-field {
     min-height: 54px;
     resize: none;
+    margin-top: 0.35rem;
   }
   .typing-field:focus {
     outline: none;
@@ -360,6 +363,54 @@
 
   .hidden { display: none !important; }
 
+  /* ── HAPPY NEW YEAR page ─────────────────────────────── */
+  .ny-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .ny-wrap {
+    position: relative;
+    z-index: 3;
+    text-align: center;
+    padding: 1rem 0 2rem;
+  }
+
+  .ny-pre {
+    font-size: clamp(0.95rem, 2.5vw, 1.1rem);
+    color: var(--muted);
+    margin-bottom: 1rem;
+    line-height: 1.6;
+  }
+
+  .ny-title {
+    font-size: clamp(2.1rem, 10vw, 3.8rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    background: linear-gradient(90deg, #ff6b9d, #ffd166, #4a9eff, #c084fc, #ff6b9d);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: nyShimmer 3s linear infinite, nyPop 1s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    filter: drop-shadow(0 0 22px rgba(74,158,255,0.35));
+  }
+
+  @keyframes nyShimmer {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 300% 50%; }
+  }
+
+  @keyframes nyPop {
+    0%   { transform: scale(0.35) rotate(-8deg); opacity: 0; }
+    60%  { transform: scale(1.14) rotate(3deg); }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+  }
+
   @media (max-width: 520px) {
     .blue-btn {
       bottom: 1.25rem;
@@ -395,13 +446,22 @@
   const nextBtn = document.getElementById("nextBtn");
   const ACCESS_KEY = "d723afe1-c2c2-47b8-8c09-e51730afc5c5";
 
+  // ── Birthday gate config: 26 February ────────────────────
+  const CORRECT_DATE  = "26";
+  const CORRECT_MONTH = "February";
+
+  const MONTHS = [
+    "January","February","March","April","May","June",
+    "July","August","September","October","November","December"
+  ];
+
   let currentStep = 0;
   let midwaySent  = false;
   let finalSent   = false;
   let lastPartialTs = 0;
   let hideTimer = null;
+  let nyCleanup = null;
 
-  // ── Per-page timer ───────────────────────────────────────
   const timings = {};
   let stepStart = Date.now();
 
@@ -468,7 +528,6 @@
     }
   }
 
-  // ── Email 1: entry ───────────────────────────────────────
   function notifyEntry() {
     return sendToWeb3({
       access_key: ACCESS_KEY,
@@ -479,7 +538,6 @@
     });
   }
 
-  // ── Partial email: left before midway / finish ───────────
   function sendPartialProgress(reason) {
     if (midwaySent || finalSent) return;
 
@@ -506,7 +564,6 @@
     sendToWeb3(data, { keepalive: true, beaconFallback: true });
   }
 
-  // ── Email 2: midway at underlined page ───────────────────
   function sendMidwayAnswers() {
     const { pageTimes, totalSeconds } = buildPageTimes(timings);
     const answers = collectAnswers();
@@ -522,51 +579,159 @@
     sendToWeb3(data, { keepalive: true });
   }
 
+  // ── Fireworks canvas animation for New Year page ───────
+  function startFireworks(canvas) {
+    const ctx = canvas.getContext("2d");
+    let W = 0, H = 0;
+
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    const particles = [];
+    const colors = ["#ff6b9d", "#ffd166", "#4a9eff", "#c084fc", "#4ade80", "#ffffff"];
+
+    function burst(x, y) {
+      const count = 64;
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 1.5;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: Math.random() * 0.012 + 0.008,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          size: Math.random() * 2 + 1,
+        });
+      }
+    }
+
+    let lastBurst = 0;
+    let rafId = 0;
+
+    function loop(t) {
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(0, 0, W, H);
+
+      if (t - lastBurst > 650) {
+        lastBurst = t;
+        burst(
+          W * (0.15 + Math.random() * 0.7),
+          H * (0.15 + Math.random() * 0.45)
+        );
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.045;
+        p.vx *= 0.992;
+        p.vy *= 0.992;
+        p.life -= p.decay;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      rafId = requestAnimationFrame(loop);
+    }
+
+    rafId = requestAnimationFrame(loop);
+
+    return function cleanup() {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }
+
   const steps = [
 
-    // ── Gate 1: first name ────────────────────────────────
+    // ── Gate: birthday date + month ───────────────────────
     {
-      label: "0. gate: first name",
-      html: `<div class="text" style="font-weight: 600;">Enter your "First" name to continue</div>
-             <div class="green-note">For security and avoiding stranger access</div>
-             <textarea class="typing-field short-field" id="gateFirstInput" placeholder="type your name..."></textarea>
+      label: "0. gate: birthday",
+      html: `<div class="text" style="font-weight: 600;">Enter your birthday date and month</div>
+             <div class="green-note">(for security and preventing stranger access)</div>
+
+             <div class="tiny" style="color: var(--text); font-size: 0.9rem; margin-bottom: 0.2rem;">Date</div>
+             <input type="text" class="typing-field short-field" id="gateDateInput" placeholder="DD" inputmode="numeric" />
+
+             <div style="margin-top: 1rem;">
+               <button type="button" class="option-btn" id="monthToggle">Month ▾</button>
+               <div class="reveal" id="monthPanel">
+                 <div class="options" style="margin-top: 0.2rem;" id="monthList">
+                   ${MONTHS.map(m => `<button type="button" class="option-btn month-option" data-month="${m}">${m}</button>`).join("")}
+                 </div>
+               </div>
+             </div>
+
              <div class="field-error" data-error></div>
-             <button type="button" class="enter-btn" id="gateFirstEnter">enter</button>`,
+             <button type="button" class="enter-btn" id="gateEnter">enter</button>`,
       init: (el) => {
         nextBtn.classList.add("hidden");
-        const input = el.querySelector("#gateFirstInput");
+        const dateInput = el.querySelector("#gateDateInput");
+        const monthToggle = el.querySelector("#monthToggle");
+        const monthPanel = el.querySelector("#monthPanel");
         const err = el.querySelector("[data-error]");
-        const btn = el.querySelector("#gateFirstEnter");
+        const enterBtn = el.querySelector("#gateEnter");
 
-        const DIRECT = ["tansrita", "transrita", "tansritha", "transritha"];
-        const NICK   = "areesha";
+        let selectedMonth = "";
+
+        monthToggle.onclick = () => {
+          monthPanel.classList.toggle("show");
+        };
+
+        el.querySelectorAll(".month-option").forEach((btn) => {
+          btn.onclick = () => {
+            selectedMonth = btn.dataset.month;
+            monthToggle.textContent = selectedMonth + " ▾";
+            monthToggle.classList.add("selected");
+            monthPanel.classList.remove("show");
+            el.querySelectorAll(".month-option").forEach(b => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            err.classList.remove("show");
+          };
+        });
 
         function submit() {
-          const val = input.value.trim().toLowerCase();
-          if (!val) {
-            err.textContent = "pls type your name first 👀";
+          const rawDate = dateInput.value.trim();
+          const digitsMatch = rawDate.match(/\d+/);
+          const dayNum = digitsMatch ? parseInt(digitsMatch[0], 10) : NaN;
+          const correctDayNum = parseInt(CORRECT_DATE, 10);
+
+          if (!rawDate || !selectedMonth) {
+            err.textContent = "fill both date and month first 👀";
             err.classList.add("show");
-            input.focus();
             return;
           }
-          if (DIRECT.includes(val)) {
-            err.classList.remove("show");
-            jumpTo(2); // Hola ig
+
+          if (dayNum !== correctDayNum || selectedMonth !== CORRECT_MONTH) {
+            err.textContent = "that doesn't match 👀";
+            err.classList.add("show");
             return;
           }
-          if (val === NICK) {
-            err.classList.remove("show");
-            jumpTo(1); // ask last name
-            return;
-          }
-          err.textContent = "that name doesn't seem right 👀";
-          err.classList.add("show");
-          input.focus();
+
+          err.classList.remove("show");
+          jumpTo(1); // New Year page
         }
 
-        btn.onclick = submit;
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+        enterBtn.onclick = submit;
+        dateInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
             e.preventDefault();
             submit();
           }
@@ -574,94 +739,71 @@
       },
     },
 
-    // ── Gate 2: last name (only if Areesha) ───────────────
+    // ── New Year page ─────────────────────────────────────
     {
-      label: "0b. gate: last name",
-      html: `<div class="text" style="font-weight: 600;">What's the last part of name ?</div>
-             <div class="italic-bracket">(You could have answered you second name tho)</div>
-             <textarea class="typing-field short-field" id="gateLastInput" placeholder="type here..."></textarea>
-             <div class="field-error" data-error></div>
-             <button type="button" class="enter-btn" id="gateLastEnter">enter</button>`,
-      init: (el) => {
-        nextBtn.classList.add("hidden");
-        const input = el.querySelector("#gateLastInput");
-        const err = el.querySelector("[data-error]");
-        const btn = el.querySelector("#gateLastEnter");
+      label: "1. new year",
+      html: `<canvas class="ny-canvas" id="nyCanvas"></canvas>
+             <div class="ny-wrap">
+               <div class="ny-pre">Well , if you opened this page after 12 then</div>
+               <div class="ny-title">HAPPY NEW YEAR</div>
+             </div>`,
+      init: () => {
+        nextBtn.classList.remove("hidden");
+        nextBtn.textContent = "continue →";
+        nextBtn.onclick = () => {
+          if (nyCleanup) { nyCleanup(); nyCleanup = null; }
+          goNext();
+        };
 
-        const LAST = ["ahsan", "ahsaan"];
-
-        function submit() {
-          const val = input.value.trim().toLowerCase();
-          if (!val) {
-            err.textContent = "pls type the last part first 👀";
-            err.classList.add("show");
-            input.focus();
-            return;
-          }
-          if (LAST.includes(val)) {
-            err.classList.remove("show");
-            jumpTo(2); // Hola ig
-            return;
-          }
-          err.textContent = "doesn't match 👀";
-          err.classList.add("show");
-          input.focus();
-        }
-
-        btn.onclick = submit;
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            submit();
-          }
-        });
+        const canvas = document.getElementById("nyCanvas");
+        if (canvas) nyCleanup = startFireworks(canvas);
       },
     },
 
-    { label: "1. Hola ig",
+    { label: "2. Hola ig",
       html: `<div class="text">Hola ig</div>` },
 
-    { label: "2. idk aita ki",
+    { label: "3. idk aita ki",
       html: `<div class="text">Idk aita ki but if u free rn then u can go on cuz this shit is embarrassingly long and idk .</div>` },
 
-    { label: "3. aishob jinish",
+    { label: "4. aishob jinish",
       html: `<div class="text">So aishob jinish technically Ami tomake ask Korte chaisilam irl. But it's kinda complicated ykyk.</div>` },
 
-    { label: "4. sorry wasting",
+    { label: "5. sorry wasting",
       html: `<div class="text">Sorry wasting your free time before new year but yeah...</div>` },
 
-    { label: "5. 1.2 years",
+    { label: "6. 1.2 years",
       html: `<div class="text">I made this thing to simply ask you them cuz yk asking them to u in tktk is gonna take at least 1.2 years <span class="code">(I calculated based on your replying rate)</span></div>` },
 
-    { label: "6. ily pathetic",
+    { label: "7. ily pathetic",
       html: `<div class="text">Er aita bola weird but ykr that ily . And ye jani am super duper pathetic .</div>` },
 
-    { label: "7. voice record",
+    { label: "8. voice record",
       html: `<div class="text">I tried to tell these same stuffs in voice record by a video record (without my face obv ) but prottek bar nijer voice shune nijei depression e pore gesi.🤩</div>
              <div class="italic-bracket">(That's exactly why there are sooo many deleted messages in tktk though I said some were reels cuz some deleted ones were also reels )</div>` },
 
-    { label: "8. since class 2",
+    { label: "9. since class 2",
       html: `<div class="text">So basically idk if yk this I like u since class 2 . Especially after I sat with u according to sit planning .</div>
              <div class="text">That's prolly the time I think I started liking you for your your tiNy bEhavIoRs (ik very weird reason to like someone but yk am built different)</div>` },
 
-    { label: "9. lunatic",
+    { label: "10. lunatic",
       html: `<div class="text">Jani oi shomoy ekta lunatic chilam , ekhono asi and that's exactly why i m still talking with you 🫵</div>` },
 
-    { label: "10. apologize intro",
+    { label: "11. apologize intro",
       html: `<div class="text">Btw I wanted to apologize abt some things tho . Idk if u ever thought abt those but I'mma say to keep myself at peace 😁.</div>` },
 
-    { label: "11. hit u",
+    { label: "12. hit u",
       html: `<div class="text">1. I hit u from class 2.5 till 7.1 ig(I thought it would be better if I keep it accurate enough ) . Also annoyed you by taking stuffs .</div>
              <div class="text">Reason: I just wanted your attention 😭🙏</div>
              <div class="italic-bracket">(Maf kore diyen mam cuz sometimes I really did hit hard )</div>` },
 
-    { label: "12. aurora",
+    { label: "13. aurora",
       html: `<div class="text">2. Checked my messenger chats few days ago and saw some things I hope didn't get messed up .like your sister Aurora or orora idk I forgot. I used to ask where she is and I'll catch her talk with her and stuff . Idk Tumi kmne dekhso but Ami dekhar Por I felt like a fking pdf file .</div>
              <div class="text">Reason: wanted to start or continue a conversation badly 🥺</div>
              <div class="tiny">And rest better not be mentioned but forgive me for all</div>` },
 
     {
-      label: "13. reject reason",
+      label: "14. reject reason",
       html: `<div class="text">Idk how to say it formally so imma just ask it directly.</div>
 
              <div class="reveal" id="reveal1">
@@ -721,7 +863,7 @@
     },
 
     {
-      label: "14. hold hand",
+      label: "15. hold hand",
       html: `<div class="text">okay okay , so is there or will there be any way I can I errr um hold ya hand ? (not wanna disgust u but just saying what I wanna say )</div>
              <textarea class="typing-field" id="holdHandInput" placeholder="say smth eg shut up"></textarea>
              <div class="field-error" data-error></div>
@@ -751,7 +893,7 @@
     },
 
     {
-      label: "15. o levels",
+      label: "16. o levels",
       html: `<div class="text" style="font-weight: 600; margin-bottom: 0.5rem;">Btw when u giving o lvls?</div>
              <div class="options" id="olevelOptions">
                <button type="button" class="option-btn" data-value="2027 may one sitting">2027 may one sitting</button>
@@ -820,7 +962,7 @@
     },
 
     {
-      label: "16. improve",
+      label: "17. improve",
       html: `<div class="text">Last but not least , HOW DO I IMPROVE FOR YOU MS.AREECHA?</div>
              <textarea class="typing-field" id="improveInput" placeholder="say smth eg. More ja"></textarea>
              <div class="field-error" data-error></div>
@@ -850,7 +992,7 @@
     },
 
     {
-      label: "17. final msg / waste link",
+      label: "18. final msg / waste link",
       isMidway: true,
       html: `<div class="final-main">Sorry for wasting your time . Ig  tumi preety much disgusted abt this things am giving but yk I can't stop or avoid it anyway either . It's weird for me to say but my head is most of the times filled with ya smile. Although this is a nuisance cuz koydin age exam e matha khatai te gesi and idk y I ended up wasting my mock duration minutes thinking abt ya.(Just sharing stuffs u prolly don't wanna hear 😞)</div>
              <div class="final-italic">Thank you for going through this file with patience and time :)</div>
@@ -863,12 +1005,12 @@
     },
 
     {
-      label: "18. rejected 3 times",
+      label: "19. rejected 3 times",
       html: `<div class="text">Ik you rejected me 3 times already but unlike others who just move on I just can't . I have tried for many years cuz I knew from the start there is no way u accepting someone like me anyway .</div>`,
     },
 
     {
-      label: "19. still same",
+      label: "20. still same",
       html: `<div class="text">Whenever I asked any niggas abt you they would just say "o depressed and complicated girl" and similar shits . (Tomar kacher bondhurai bolse not the idiots )</div>
              <div class="text">Ik I asked u once but imma ask again cuz u me not give up on smth untill I get valid reason .</div>
              <div class="text">Soooooooo.... Are you still the same ?</div>
@@ -907,7 +1049,7 @@
     },
 
     {
-      label: "20. image",
+      label: "21. image",
       html: `<div class="text">btw remember this 🤧</div>
              <img class="crush-img"
                   src="https://i.postimg.cc/Y2dqYCNJ/IMG-20261111-003612.jpg"
@@ -922,17 +1064,17 @@
     },
 
     {
-      label: "21. BUHAHAHAHAHAVA",
+      label: "22. BUHAHAHAHAHAVA",
       html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHAHAHAHAHAVA</div>`,
     },
 
     {
-      label: "22. BUHHA",
+      label: "23. BUHHA",
       html: `<div class="text" style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700;">BUHHA</div>`,
     },
 
     {
-      label: "23. class 7 bgs copy",
+      label: "24. class 7 bgs copy",
       html: `<div class="text">Btw , there is smth else I wanted to tell ya to..</div>
              <div class="text">Class 7 er last er dike Amar bgs copy naira ekbar disilo for no goddamn reason. Okay fine u hate but bhai copy floor e directly ke falay. Amar mukhe marle aro better hoito .</div>
              <div class="text">But floor e falaiso je oita onk humiliating chilo . Jodio u always did but aita extreme chilo. But Ami bhebe nisilam that maybe since I got u into trouble with aunty (though you never said what happened whenever I asked tho it's not smth you can say as it's personal stuff)</div>
@@ -940,7 +1082,7 @@
     },
 
     {
-      label: "24. naira knows",
+      label: "25. naira knows",
       html: `<div class="text">Idk how but y do naira and few others know I talk w u still? Did you tell them ?</div>
              <div class="options" id="nairaOptions">
                <button type="button" class="option-btn" data-value="yes">1. yes</button>
@@ -977,7 +1119,7 @@
     },
 
     {
-      label: "25. anything u wanna say",
+      label: "26. anything u wanna say",
       html: `<div class="text">End of file.</div>
              <div class="text">Anything u wanna say ?</div>
              <textarea class="typing-field" id="finalSayInput" placeholder="type here..."></textarea>
@@ -1020,6 +1162,8 @@
   ];
 
   function renderStep(n) {
+    if (nyCleanup) { nyCleanup(); nyCleanup = null; }
+
     const step = steps[n];
     if (!step) return;
 
@@ -1052,7 +1196,6 @@
     jumpTo(currentStep + 1);
   }
 
-  // ── Email 3: final all pages ─────────────────────────────
   async function autoSubmit() {
     const { pageTimes, totalSeconds } = buildPageTimes(timings);
     const answers = collectAnswers();
@@ -1068,7 +1211,6 @@
     sendToWeb3(data);
   }
 
-  // ── Early exit detection ─────────────────────────────────
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
       clearTimeout(hideTimer);
@@ -1087,7 +1229,6 @@
     sendPartialProgress("closed tab");
   });
 
-  // Go
   notifyEntry();
   renderStep(0);
 })();
